@@ -198,3 +198,32 @@ def test_notebooklm_studio_and_video_explainer():
             assert rendered["status"] == "rendered"
             assert out_mp4.exists() and out_mp4.stat().st_size > 5000
             assert out_vtt.exists()
+
+
+def test_sandbox_isolation_and_policy():
+    from sandbox_server.app import app as sbx_app
+    from lmdpro_engine.sandbox import execute_python_sandboxed, sandbox_status
+
+    assert sandbox_status()["status"] == "ok"
+
+    ok = execute_python_sandboxed("import math\nprint(round(math.sqrt(144), 2))")
+    assert ok["status"] == "ok"
+    assert ok["stdout"].strip() == "12.0"
+
+    # Block dangerous imports & builtins
+    blocked_imp = execute_python_sandboxed("import os\nprint(os.environ)")
+    assert blocked_imp["status"] == "blocked"
+    blocked_open = execute_python_sandboxed("open('/etc/passwd').read()")
+    assert blocked_open["status"] == "blocked"
+    blocked_dunder = execute_python_sandboxed("print((1).__class__.__mro__)")
+    assert blocked_dunder["status"] == "blocked"
+
+    # Enforce hard wall-clock timeout
+    to = execute_python_sandboxed("while True:\n    pass", timeout_sec=0.8)
+    assert to["status"] == "timeout"
+
+    # Test isolated FastAPI sandbox server endpoints
+    sc = TestClient(sbx_app)
+    assert sc.get("/health").status_code == 200
+    assert sc.post("/execute", json={"code": "print(sum([1, 2, 3, 4]))"}).json()["stdout"].strip() == "10"
+    assert sc.post("/execute", json={"code": "import subprocess"}).json()["status"] == "blocked"
