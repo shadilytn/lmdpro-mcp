@@ -227,3 +227,16 @@ def test_sandbox_isolation_and_policy():
     assert sc.get("/health").status_code == 200
     assert sc.post("/execute", json={"code": "print(sum([1, 2, 3, 4]))"}).json()["stdout"].strip() == "10"
     assert sc.post("/execute", json={"code": "import subprocess"}).json()["status"] == "blocked"
+
+
+def test_colab_notebook_generator():
+    import tempfile, pathlib, json
+    from lmdpro_engine.colab_connector import colab_status, generate_colab_notebook
+    assert colab_status()["nbformat_version"] == "4.5"
+    with tempfile.TemporaryDirectory() as td:
+        out = pathlib.Path(td) / "demo.ipynb"
+        res = generate_colab_notebook("AI Gradient Descent Lab", SAMPLE_MD, output_path=out)
+        assert res["status"] == "success"
+        nb = json.loads(out.read_text(encoding="utf-8"))
+        assert nb["nbformat"] == 4 and nb["nbformat_minor"] == 5
+        assert len(nb["cells"]) >= 6
