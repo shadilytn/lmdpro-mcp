@@ -83,11 +83,11 @@ def test_skills_loader():
 def test_mcp_jsonrpc_protocol():
     srv = LMDproMCPServer()
     init = srv.handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-    assert init["result"]["serverInfo"]["name"] == "lmdpro-elearning-mcp"
+    assert init["result"]["serverInfo"]["name"] == "lmdpro-mcp"
 
     listed = srv.handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tool_names = {t["name"] for t in listed["result"]["tools"]}
-    assert "agentic_automate" in tool_names and "odoo_list_courses" in tool_names
+    assert {"agentic_automate", "odoo_list_courses", "db_stats", "db_query_readonly", "connector_status", "fetch_web_page"}.issubset(tool_names)
 
     called = srv.handle_jsonrpc({
         "jsonrpc": "2.0",
@@ -99,6 +99,20 @@ def test_mcp_jsonrpc_protocol():
 
     res_list = srv.handle_jsonrpc({"jsonrpc": "2.0", "id": 4, "method": "resources/list"})
     assert len(res_list["result"]["resources"]) >= 5
+
+
+def test_open_source_db_and_connectors():
+    from lmdpro_engine.database import OpenSourceDatabase
+    import tempfile, pathlib, pytest
+    with tempfile.TemporaryDirectory() as td:
+        db = OpenSourceDatabase(db_path=pathlib.Path(td) / "test.db", database_url="")
+        db.upsert_courses([{"id": 101, "name": "Test AI Course", "description": "MCP and Agents", "website_url": "/slides/test-101", "total_slides": 4, "total_time": 1.5, "is_published": True, "tag_ids": [1]}])
+        assert db.stats()["courses_count"] == 1
+        assert len(db.search_courses("Agents")) == 1
+        ro = db.read_only_query("SELECT id, name FROM courses")
+        assert ro["row_count"] == 1
+        with pytest.raises(ValueError):
+            db.read_only_query("DROP TABLE courses")
 
 
 def test_fastapi_endpoints():
@@ -125,3 +139,18 @@ def test_sdk_local_mode():
     assert sdk.analyze(SAMPLE_MD)["status"] == "success"
     assert sdk.build_skill_path("CISO")["total_xp"] > 0
     assert sdk.create_course_asset(SAMPLE_MD, output_format="assessment")["status"] == "success"
+
+
+def test_lms_deep_research_engine():
+    import tempfile, pathlib
+    from lmdpro_engine.database import OpenSourceDatabase
+    from lmdpro_engine.deep_crawler import OPEN_LMS_PRESETS, run_autonomous_lms_research
+    assert len(OPEN_LMS_PRESETS) == 20
+    with tempfile.TemporaryDirectory() as td:
+        db = OpenSourceDatabase(db_path=pathlib.Path(td) / "research.db", database_url="")
+        res = run_autonomous_lms_research(db=db, live_crawl=False, limit=20)
+        assert res["status"] == "success"
+        assert res["sources_indexed"] == 20
+        assert res["learning_paths_synthesized"] == 3
+        assert "lms_sources" in db.list_tables()
+        assert "researched_paths" in db.list_tables()
