@@ -169,3 +169,32 @@ def test_blog_engine_and_export_endpoint():
     r_lms = client.get("/v1/lms/presets")
     assert r_lms.status_code == 200
     assert r_lms.json()["count"] == 20
+
+
+def test_notebooklm_studio_and_video_explainer():
+    import tempfile, pathlib
+    from lmdpro_engine.notebooklm_studio import ask_notebook, generate_notebooklm_studio
+    from lmdpro_engine.video_explainer import generate_video_storyboard, render_explainer_mp4
+
+    sources = [{"title": "MCP Guide", "content": SAMPLE_MD}]
+    pack = generate_notebooklm_studio("MCP & Autonomous AI Agents", sources, persist=False)
+    assert pack["status"] == "success"
+    assert len(pack["studio"]["audio_overview"]["dialogue"]) >= 4
+    assert pack["studio"]["audio_overview"]["hosts"] == ["Nashmi", "Petra"]
+
+    qa = ask_notebook("What does Model Context Protocol do?", sources)
+    assert qa["status"] == "success"
+    assert len(qa["citations"]) >= 1
+
+    sb = generate_video_storyboard("MCP & AI Agents", SAMPLE_MD, target_seconds=25)
+    assert sb["scene_count"] == 5
+    assert "WEBVTT" in sb["webvtt"]
+
+    if sb["ffmpeg_available"]:
+        with tempfile.TemporaryDirectory() as td:
+            out_mp4 = pathlib.Path(td) / "explainer.mp4"
+            out_vtt = pathlib.Path(td) / "explainer.vtt"
+            rendered = render_explainer_mp4(sb, out_mp4, out_vtt)
+            assert rendered["status"] == "rendered"
+            assert out_mp4.exists() and out_mp4.stat().st_size > 5000
+            assert out_vtt.exists()
