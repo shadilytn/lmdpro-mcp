@@ -232,11 +232,23 @@ def test_sandbox_isolation_and_policy():
 def test_colab_notebook_generator():
     import tempfile, pathlib, json
     from lmdpro_engine.colab_connector import colab_status, generate_colab_notebook
-    assert colab_status()["nbformat_version"] == "4.5"
+    st = colab_status()
+    assert st["nbformat_version"] == "4.5"
+    assert st["official_hosted_mcp"] == "https://colaboratory.googleapis.com/mcp"
+    assert st["official_cli_package"] == "google-colab-cli"
+    assert "google.colab.userdata" in st["python_helpers"]
+    assert "google.colab.ai" in st["python_helpers"]
+    assert "google.colab.drive" in st["python_helpers"]
     with tempfile.TemporaryDirectory() as td:
         out = pathlib.Path(td) / "demo.ipynb"
         res = generate_colab_notebook("AI Gradient Descent Lab", SAMPLE_MD, output_path=out)
         assert res["status"] == "success"
+        assert res["official_hosted_mcp"] == "https://colaboratory.googleapis.com/mcp"
         nb = json.loads(out.read_text(encoding="utf-8"))
         assert nb["nbformat"] == 4 and nb["nbformat_minor"] == 5
-        assert len(nb["cells"]) >= 6
+        assert len(nb["cells"]) >= 9
+        full_src = "\n".join("".join(c["source"]) for c in nb["cells"])
+        assert "google.colab.userdata" in full_src
+        assert "google.colab.ai" in full_src
+        assert "https://colaboratory.googleapis.com/mcp" in full_src
+        assert "google-colab-cli" in full_src
