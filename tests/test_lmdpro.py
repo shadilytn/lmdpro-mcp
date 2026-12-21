@@ -154,3 +154,18 @@ def test_lms_deep_research_engine():
         assert res["learning_paths_synthesized"] == 3
         assert "lms_sources" in db.list_tables()
         assert "researched_paths" in db.list_tables()
+
+
+def test_blog_engine_and_export_endpoint():
+    from lmdpro_engine.blog_engine import generate_seo_blog_record
+    rec = generate_seo_blog_record("Autonomous AI Agents Guide", "Explain MCP, Least Agency, and evaluation rubrics.", category="AI Agents", slug_suffix=1)
+    assert rec["json_ld"]["@type"] == "BlogPosting"
+    assert "LMDpro" in rec["keywords"]
+
+    client = TestClient(app)
+    r = client.get("/v1/blog/export?limit=10")
+    assert r.status_code == 200
+    assert r.json()["count"] >= 1
+    r_lms = client.get("/v1/lms/presets")
+    assert r_lms.status_code == 200
+    assert r_lms.json()["count"] == 20
